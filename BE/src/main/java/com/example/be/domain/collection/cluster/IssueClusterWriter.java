@@ -199,7 +199,7 @@ public class IssueClusterWriter {
         List<NewsWatch> eligibleWatches = newIssue
                 ? List.of()
                 : watchRepository.findEligibleForNotification(issue.getId(), now);
-        if (newArticles.stream().anyMatch(Article::hasFullText)) {
+        if (newArticles.stream().anyMatch(Article::hasFullText)) { 
             enqueueAlerts(eligibleWatches, issue, members, now);
         }
         registerBreakingWatch(issue, newArticles, now);

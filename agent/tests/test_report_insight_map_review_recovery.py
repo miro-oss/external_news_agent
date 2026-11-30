@@ -1,4 +1,6 @@
-"""Only a current, native-valid MAP prose failure may require fresh REVIEW."""
+"""Recovery reviews fresh sources and only carries validated MAP records forward."""
+
+from datetime import date
 
 import pytest
 from test_report_insight_assessment import framed, request
@@ -19,6 +21,77 @@ def fail_first_finding(stage, _occurrence, _data, value):
         if "finding101" in records:
             records["finding101"]["reason"] = BAD_REASON
     return value
+
+
+@pytest.mark.parametrize(
+    ("ids", "map_stages"),
+    [
+        ((105,), ["MAP-001", "MAP-001"]),
+        ((101, 102, 103, 105), ["MAP-001", "MAP-002", "MAP-002"]),
+    ],
+)
+def test_unsupported_it_procedure_gets_fresh_review_without_reusing_the_failed_record(
+    monkeypatch, ids, map_stages
+):
+    source = request(ids=ids, audiences=("IT_INFRA",))
+    source.report.report_date = None
+    source.findings[0].published_at = date(2026, 9, 30)
+    source.findings[-1].claims[0].id = "105:1"
+    monkeypatch.setattr(service, "MAX_ASSESSMENT_BATCH", 2)
+    monkeypatch.setattr(service, "MAX_REVIEW_FINDINGS", 1)
+    unsupported = "모델 도입에는 도구 간 호환성 검증이 필요하다."
+
+    def reject_map_reason(stage, _occurrence, _data, value):
+        if stage.startswith("MAP") and "finding105" in value["assessments"]["IT_INFRA"]:
+            value["assessments"]["IT_INFRA"]["finding105"]["reason"] = unsupported
+        return value
+
+    provider = V4Provider(source, hook=reject_map_reason)
+    result = generate(provider, source)
+
+    assert stages(provider) == [*map_stages, "REVIEW-001", "REDUCE-001"]
+    review_prompt = provider.calls[-2]["prompt"]
+    assert unsupported not in review_prompt
+    assert framed(review_prompt)["reportReferenceDate"] == "2026-09-30"
+    assert [finding["id"] for finding in framed(review_prompt)["findings"]] == [105]
+    assessments = result.insights[0].assessments
+    assert [assessment.finding_id for assessment in assessments] == list(ids)
+    assert assessments[-1].basis_claim_ids == ["105:1"]
+    assert all(NORMAL_REASON in assessment.reason for assessment in assessments)
+
+
+def test_fresh_review_cannot_accept_a_repeated_unsupported_it_procedure():
+    source = request(ids=(105,), audiences=("IT_INFRA",))
+
+    def keep_invalid(_stage, _occurrence, _data, value):
+        value["assessments"]["IT_INFRA"]["finding105"]["reason"] = (
+            "모델 도입에는 도구 간 호환성 검증이 필요하다."
+        )
+        return value
+
+    provider = V4Provider(source, hook=keep_invalid)
+    with pytest.raises(AgentError) as caught:
+        generate(provider, source)
+
+    assert caught.value.code == "SCHEMA_VIOLATION"
+    assert stages(provider) == ["MAP-001", "MAP-001", "REVIEW-001", "REVIEW-001"]
+
+
+def test_unsupported_it_procedure_with_a_second_fact_error_still_fails_at_map():
+    source = request(ids=(105,), audiences=("IT_INFRA",))
+
+    def reject_reason(_stage, _occurrence, _data, value):
+        value["assessments"]["IT_INFRA"]["finding105"]["reason"] = (
+            "9999개 모델을 도입하려면 도구 간 호환성 검증이 필요하다."
+        )
+        return value
+
+    provider = V4Provider(source, hook=reject_reason)
+    with pytest.raises(AgentError) as caught:
+        generate(provider, source)
+
+    assert caught.value.code == "SCHEMA_VIOLATION"
+    assert stages(provider) == ["MAP-001", "MAP-001"]
 
 
 def test_failed_map_finding_is_freshly_reviewed_for_all_audiences_then_fully_validated(

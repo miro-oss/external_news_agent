@@ -676,6 +676,22 @@ class ReportInsightService(ReportInsightLegacyService):
                 raise
             return draft
 
+        def assess_map_siblings(response, subset, failed_ids):
+            retained = [finding for finding in subset.findings if finding.id not in failed_ids]
+            if not retained:
+                return None
+            audience = subset.audiences[0]
+            wire = parse_wire_draft(response.text, basis_only=True)
+            records = wire.assessments[audience]
+            partial = {
+                f"finding{finding.id}": records[f"finding{finding.id}"].model_dump(by_alias=True)
+                for finding in retained
+            }
+            return assess(
+                replace(response, text=prompt_json({"assessments": {audience: partial}})),
+                subset.model_copy(update={"findings": retained}),
+            )
+
         def validated_merge(*parts):
             # Reparse all native records and their source fingerprints, then
             # rerun public grounding/time guards on the entire original report.
@@ -742,7 +758,12 @@ class ReportInsightService(ReportInsightLegacyService):
                     ):
                         raise
                     try:
-                        draft = validate_draft(response, subset)
+                        if _unsupported_compatibility_reasons(public_error, subset):
+                            # Native-invalid records cannot rank or reach synthesis.
+                            # REVIEW must replace them from fresh sources.
+                            draft = assess_map_siblings(response, subset, failed_ids)
+                        else:
+                            draft = validate_draft(response, subset)
                     except ValueError:
                         raise error from public_error
                     logger.info(
@@ -831,7 +852,7 @@ class ReportInsightService(ReportInsightLegacyService):
                     return merge_drafts(request, *parts)
                 return validated_merge(*parts)[0]
 
-            drafts = [draft for draft, _, _ in map_results]
+            drafts = [draft for draft, _, _ in map_results if draft is not None]
             required_ids = {identifier for _, failed, _ in map_results for identifier in failed}
             required_findings = [
                 finding for finding in request.findings if finding.id in required_ids
@@ -839,13 +860,20 @@ class ReportInsightService(ReportInsightLegacyService):
             review_ids = None
             mandatory_ids = set(required_ids)
             if required_ids:
-                # Rank the native-valid MAP once. A partly filled mandatory
+                # Rank available native-valid records once. A partly filled mandatory
                 # batch also reviews leading/omitted candidates, without an
                 # extra provider round or exposing any failed MAP prose.
+                available_ids = {
+                    identifier for draft in drafts for identifier in draft.finding_fingerprints
+                }
+                rank_source = request.model_copy(
+                    update={"findings": [f for f in request.findings if f.id in available_ids]}
+                )
+                candidates = (
+                    select_review(rank_source, merge_drafts(rank_source, *drafts)) if drafts else ()
+                )
                 review_ids = [
-                    identifier
-                    for identifier in select_review(request, merge_drafts(request, *drafts))
-                    if identifier not in required_ids
+                    identifier for identifier in candidates if identifier not in required_ids
                 ][: max(0, MAX_REVIEW_FINDINGS - len(required_ids))]
                 spare_slots = (-len(required_findings)) % MAX_ASSESSMENT_BATCH
                 mandatory_ids.update(review_ids[:spare_slots])
@@ -1784,6 +1812,18 @@ def _truncated_assessment_repair_error(response, request, *, template_wire=False
     ]
     return _TruncatedAssessmentRepairError(
         request, preserved, failed_ids, errors, raw=response.text, closed_records=records
+    )
+
+
+def _unsupported_compatibility_reasons(error, request):
+    if len(request.audiences) != 1 or set(error.error_kinds) != {"report_assessment_draft_invalid"}:
+        return False
+    expected = {f"assessments[{identifier}].reason" for identifier in error.failed_finding_ids}
+    issues = error.validation_issues
+    return {issue.field for issue in issues} == expected and all(
+        issue.audience == request.audiences[0]
+        and issue.rule_id == "report_work_compatibility_procedure_unsupported"
+        for issue in issues
     )
 
 
