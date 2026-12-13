@@ -8,6 +8,7 @@ import com.example.be.domain.reports.comparison.ReportChangesQueryService;
 import com.example.be.domain.analysis.repository.FindingRepository;
 import com.example.be.domain.notifications.entity.ChannelType;
 import com.example.be.domain.notifications.entity.NotificationChannel;
+import com.example.be.domain.reports.briefing.ReportBriefing;
 import com.example.be.domain.reports.entity.NewsReport;
 import com.example.be.domain.reports.dto.res.ReportDartDTO.CompanyAttachment;
 import com.example.be.domain.reports.coverage.ReportCoverageDTO;
@@ -37,7 +38,6 @@ import java.util.stream.Collectors;
 @Component
 public class NotificationRenderer {
 
-    private static final int EMAIL_DEFAULT_ISSUES = 2;
     private static final int TELEGRAM_MAX_ISSUES = 3;
 
     // Inline styles and presentation tables keep the site's palette readable in mail clients.
@@ -217,13 +217,12 @@ public class NotificationRenderer {
         html.append("<p style=\"margin:0 0 16px;color:#636c78;font-size:12px\">보도량: ")
                 .append(escape(coverage == null ? ReportCoverageService.periodLabel(report) : coverage.periodLabel()))
                 .append(" · 매체 수는 원문 사이트 기준입니다.</p>");
-        appendEmailBriefing(html, view);
+        var briefing = NotificationBriefingSection.reportItems(view);
+        appendEmailBriefing(html, view, NotificationBriefingSection.reportTitles(view, briefing));
         if (unavailableAudience != null)
             NotificationBriefingSection.field(html, "관점 준비 상태", NotificationBriefingSection.unavailable(unavailableAudience));
         NotificationBriefingSection.emailInsight(html, insight, view);
-        NotificationChangesSection.email(html, changes);
-        NotificationKeywordSection.email(html, keywords);
-        List<NewsCard> cards = emailCards(report, content, findings);
+        List<NewsCard> cards = emailCards(report, content, findings, briefing);
         for (int i = 0; i < cards.size(); i++) {
             NewsCard card = cards.get(i);
             html.append(EMAIL_TABLE).append("<tr><td height=\"20\" style=\"height:20px;font-size:0;line-height:0\"></td></tr>"
@@ -248,6 +247,9 @@ public class NotificationRenderer {
             html.append("</td></tr></tbody></table>");
         }
         if (cards.isEmpty()) appendSources(html, findings, true);
+        // Keep issue cards first even in mail clients that flatten native disclosures.
+        NotificationChangesSection.email(html, changes);
+        NotificationKeywordSection.email(html, keywords);
         appendReportLink(html, report, true);
         html.append("<!-- feedback-footer -->");
         String dartBlock = dartSummary.render(reportUrl(report), companyPages, companies);
@@ -255,12 +257,11 @@ public class NotificationRenderer {
         return new RenderedNotification(subject, null, List.of(emailEnd(html)));
     }
 
-    private void appendEmailBriefing(StringBuilder html, ReportEventFeedbackProjection.View view) {
+    private void appendEmailBriefing(StringBuilder html, ReportEventFeedbackProjection.View view, List<String> titles) {
         html.append(EMAIL_TABLE).append("<tr><td class=\"email-card\" bgcolor=\"#e8f3ff\" "
                 + "style=\"padding:24px;background:#e8f3ff;border-radius:16px\">"
                 + "<h2 style=\"margin:0 0 12px;color:#1b64da;font-size:15px\">핵심 브리핑</h2>");
         int number = 0;
-        var titles = NotificationBriefingSection.reportTitles(view);
         for (String title : titles) NotificationBriefingSection.label(html, (++number) + ". " + title);
         if (titles.isEmpty()) NotificationBriefingSection.paragraph(html, NotificationBriefingSection.emptyReportMessage(view));
         html.append("</td></tr></tbody></table>");
@@ -362,9 +363,22 @@ public class NotificationRenderer {
     }
 
     /** Keep the short default digest and every explicit selection that survived final delivery exclusions. */
-    private List<NewsCard> emailCards(NewsReport report, ReportReadingContent content, List<Finding> findings) {
+    private List<NewsCard> emailCards(NewsReport report, ReportReadingContent content, List<Finding> findings,
+                                      List<ReportBriefing.Item> briefing) {
         return cards(content, findings, events -> {
-            var selected = new ArrayList<>(events.stream().limit(EMAIL_DEFAULT_ISSUES).toList());
+            var selected = new ArrayList<ReportContent.ImportantEvent>();
+            for (var item : briefing) {
+                // A follow-up can fill a headline slot but does not itself authorize an issue card.
+                events.stream().filter(event -> event.sourceFindingIds().equals(item.sourceFindingIds())
+                                && event.summaryKo().equals(item.summary()) && prose(event.title()).equals(item.title()))
+                        .findFirst().ifPresent(selected::add);
+            }
+            // Long headlines and events with shared evidence can still be eligible for the body.
+            for (var event : events) {
+                if (selected.size() >= NotificationBriefingSection.ISSUE_LIMIT) break;
+                String title = prose(event.title());
+                if (selected.stream().noneMatch(other -> prose(other.title()).equals(title))) selected.add(event);
+            }
             if (report.getStructuredContent() == null || report.getPromotedWatchItemKeys().isEmpty()) return selected;
             var savedWatches = report.getStructuredContent().watchItems().stream()
                     .map(ReportWatchItemKey::of).collect(Collectors.toSet());

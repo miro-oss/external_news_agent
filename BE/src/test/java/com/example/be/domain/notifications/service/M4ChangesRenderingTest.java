@@ -8,6 +8,7 @@ import com.example.be.domain.reports.comparison.ReportChanges;
 import com.example.be.domain.reports.dart.ReportDartService;
 import com.example.be.domain.reports.entity.NewsReport;
 import com.example.be.domain.reports.entity.ReportContent;
+import com.example.be.domain.reports.keyword.ReportKeywordDTO;
 import com.example.be.domain.reports.service.ReportEventFeedbackProjection;
 import com.example.be.domain.reports.service.ReportReadingContent;
 import org.apache.pdfbox.Loader;
@@ -21,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +38,27 @@ class M4ChangesRenderingTest {
     private final ReportEventFeedbackProjection.View view = new ReportEventFeedbackProjection.View(List.of(),
             new ReportReadingContent("", new ReportContent(List.of("실제 수집 기간의 이슈와 등록 키워드 변화를 확인합니다."),
                     List.of(), List.of(), List.of())), false);
+
+    @Test void changesAndKeywordsStartClosedAndRemainReadableWhenMailClientsUnwrapTheControls() {
+        var stats = new ReportKeywordDTO.View(ReportKeywordDTO.Status.AVAILABLE, null, "report-keywords.v1",
+                OffsetDateTime.parse("2026-10-29T09:00:00+09:00"), "이번 주", 10,
+                List.of(new ReportKeywordDTO.Item("HBM", 8, 80.0, List.of())), 0);
+        var channel = NotificationChannel.builder().channelType(ChannelType.EMAIL).maxLength(3500).build();
+        String html = email.render(report, channel, view, null, null, Map.of(), null, null, stats, ready(List.of()))
+                .chunks().getFirst();
+        var dom = Jsoup.parse(html);
+        var boxes = dom.select("details");
+        assertEquals(List.of("지난 보고서와 달라진 점", "키워드로 보는 이슈"),
+                dom.select("details > summary:first-child").eachText());
+        assertEquals(2, boxes.size());
+        assertTrue(dom.select("details[open], details details, details[hidden], script, form, input").isEmpty());
+        assertTrue(boxes.first().text().contains("3건 → 7건"));
+        assertTrue(boxes.last().text().contains("8건 / 전체 10건 · 80%"));
+        dom.select("summary, details").unwrap();
+        assertTrue(dom.text().contains("3건 → 7건"));
+        assertTrue(dom.text().contains("8건 / 전체 10건 · 80%"));
+        assertTrue(Jsoup.parse(renderEmail(null)).select("details, summary").isEmpty());
+    }
 
     @Test void staticPairedBarsShareNumbersAndKeepLongClaimsInOfflineDetails() throws Exception {
         String longSummary = "발표 조건과 실제 공급 일정 확인이 필요합니다. ".repeat(15);

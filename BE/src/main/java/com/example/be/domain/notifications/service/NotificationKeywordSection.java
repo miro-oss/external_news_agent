@@ -20,10 +20,7 @@ final class NotificationKeywordSection {
 
     static void email(StringBuilder html, ReportKeywordDTO.View stats) {
         if (!hasContent(stats)) return;
-        html.append("<table role=\"presentation\" width=\"100%\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" "
-                + "style=\"table-layout:fixed;border-collapse:collapse;margin-top:20px\"><tbody><tr><td class=\"email-card\" "
-                + "bgcolor=\"#f8fafc\" style=\"padding:24px;border:1px solid #dde3eb;background:#f8fafc;border-radius:12px\">"
-                + "<h2 style=\"margin:0 0 10px;color:#191f28;font-size:18px\">").append(TITLE).append("</h2>");
+        EmailDisclosure.start(html, TITLE);
         note(html, denominator(stats));
         note(html, basis(stats));
         for (var item : stats.items().stream().limit(DISPLAY_LIMIT).toList()) {
@@ -43,7 +40,7 @@ final class NotificationKeywordSection {
         }
         if (omittedCount(stats) > 0) note(html, displayNote(stats));
         note(html, NOTE);
-        html.append("</td></tr></tbody></table>");
+        EmailDisclosure.end(html);
     }
 
     static void pdf(ReportPdfLayout pdf, ReportKeywordDTO.View stats) throws IOException {

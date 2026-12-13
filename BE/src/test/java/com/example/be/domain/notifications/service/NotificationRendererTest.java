@@ -471,7 +471,7 @@ class NotificationRendererTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {3, 4, 5, 6})
+    @ValueSource(ints = {1, 2, 3, 4, 5, 6})
     void channelsKeepTheirLimitsAfterFilteringUnsupportedStoredEvents(int eventCount) {
         when(findingRepository.findForReportByRunId(42L)).thenReturn(List.of(finding()));
         List<ReportContent.ImportantEvent> events = new ArrayList<>();
@@ -484,7 +484,7 @@ class NotificationRendererTest {
 
         for (ChannelType type : ChannelType.values()) {
             String body = renderer.render(report, channel(type, 3500)).chunks().getFirst();
-            int expectedCount = Math.min(type == ChannelType.EMAIL ? 2 : 3, eventCount);
+            int expectedCount = Math.min(3, eventCount);
             List<String> expectedHeadings = new ArrayList<>();
             for (int i = 1; i <= expectedCount; i++) {
                 expectedHeadings.add(type == ChannelType.EMAIL ? "사건 " + i : i + ". 사건 " + i);
@@ -494,13 +494,13 @@ class NotificationRendererTest {
                     .eachText().stream().skip(1).toList();
             assertEquals(expectedHeadings, headings, type + " with " + eventCount + " valid events");
             if (type == ChannelType.EMAIL) {
-                assertEquals(List.of("1. 사건 1", "2. 사건 2", "3. 사건 3"),
+                assertEquals(List.of("1. 사건 1", "2. 사건 2", "3. 사건 3").subList(0, expectedCount),
                         org.jsoup.Jsoup.parse(body).select("td[bgcolor='#e8f3ff'] h3").eachText());
             }
             assertFalse(body.contains("근거 없는 사건"));
             assertFalse(body.contains("표시하면 안 되는 내용"));
             for (int i = expectedCount + 1; i <= eventCount; i++) {
-                if (i > 3) assertFalse(body.contains("사건 " + i));
+                assertFalse(body.contains("사건 " + i));
                 assertFalse(body.contains("사건 내용 " + i));
             }
         }

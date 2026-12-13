@@ -12,7 +12,7 @@ export function EmailMessagePreview({ body }: { body: string }) {
       <button type="button" className="secondary-button" aria-pressed={narrow} aria-controls={frameId}
         onClick={() => setNarrow(true)}>좁은 화면 · 360px</button>
     </div>
-    <p className="muted">공용 본문 미리보기입니다. 받는 메일 앱에 따라 모양이 조금 다를 수 있습니다. 원문 링크는 새 창에서 열립니다.</p>
+    <p className="muted">공용 본문 미리보기입니다. 메일 앱에 따라 비교와 키워드 영역이 펼쳐져 보일 수 있습니다. 원문 링크는 새 창에서 열립니다.</p>
     <div className="email-preview-frame" data-narrow={narrow}>
       <iframe id={frameId} title="이메일 본문 미리보기" srcDoc={source}
         sandbox={EMAIL_PREVIEW_SANDBOX} referrerPolicy="no-referrer" />

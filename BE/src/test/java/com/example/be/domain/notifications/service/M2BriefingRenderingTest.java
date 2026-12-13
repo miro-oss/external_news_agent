@@ -151,8 +151,9 @@ class M2BriefingRenderingTest {
 
         assertEquals(List.of("1. " + titles.get(0), "2. " + titles.get(1), "3. " + titles.get(2)),
                 dom.select("td[bgcolor='#e8f3ff'] h3").eachText());
-        assertEquals(titles.subList(0, 2), dom.select("td[bgcolor='#f9fafb'] h2").eachText(),
-                "The email detail-card budget remains two");
+        assertEquals(titles.subList(0, 3), dom.select("td[bgcolor='#f9fafb'] h2").eachText());
+        assertTrue(dom.text().contains("저장된 기사 요약 2"));
+        assertFalse(dom.text().contains("저장된 기사 요약 3"));
         try (var document = Loader.loadPDF(pdf.render(report, view, null))) {
             var firstPage = new PDFTextStripper();
             firstPage.setEndPage(1);
@@ -173,7 +174,32 @@ class M2BriefingRenderingTest {
         var excludedView = view.suppress(report, Set.of(13L));
         assertEquals(List.of(titles.get(0), titles.get(1), titles.get(3)),
                 NotificationBriefingSection.reportTitles(excludedView), "Three slots must not restore excluded evidence");
+        var filtered = Jsoup.parse(email.render(report, channel(ChannelType.EMAIL, 3500), excludedView, null)
+                .chunks().getFirst());
+        assertEquals(NotificationBriefingSection.reportTitles(excludedView),
+                filtered.select("td[bgcolor='#f9fafb'] h2").eachText());
+        assertFalse(filtered.text().contains("저장된 기사 요약 2"));
         assertSame(content, view.readingContent().structuredContent());
+    }
+
+    @Test
+    void emailKeepsThreeMatchingDetailsWhenLongAndDuplicateHeadlinesPrecedeTheThirdIssue() {
+        var content = new ReportContent(List.of(), List.of(
+                new ReportContent.ImportantEvent("긴".repeat(101), "긴 제목의 요약", "", List.of(11L)),
+                new ReportContent.ImportantEvent("연구 &amp; 개발", "첫 번째 내용", "", List.of(12L)),
+                new ReportContent.ImportantEvent("연구 & 개발", "중복 제목의 내용", "", List.of(13L)),
+                new ReportContent.ImportantEvent("생산 계획", "두 번째 내용", "", List.of(14L)),
+                new ReportContent.ImportantEvent("신규 설비", "세 번째 내용", "", List.of(15L))),
+                List.of(), List.of());
+        var findings = java.util.stream.LongStream.rangeClosed(11, 15).mapToObj(this::finding).toList();
+        var view = new ReportEventFeedbackProjection.View(findings, new ReportReadingContent("", content), false);
+        var body = Jsoup.parse(email.render(report, channel(ChannelType.EMAIL, 3500), view, null).chunks().getFirst());
+        var cards = body.select("td[bgcolor='#f9fafb']");
+        assertEquals(List.of("연구 & 개발", "생산 계획", "신규 설비"), cards.select("h2").eachText());
+        assertTrue(cards.first().text().contains("첫 번째 내용"));
+        assertTrue(cards.last().text().contains("세 번째 내용"));
+        assertFalse(body.text().contains("중복 제목의 내용"));
+        assertFalse(body.text().contains("긴 제목의 요약"));
     }
 
     @Test

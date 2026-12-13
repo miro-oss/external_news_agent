@@ -1,5 +1,5 @@
-const ELEMENTS = new Set(['A', 'B', 'BR', 'DIV', 'EM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR',
-  'I', 'LI', 'OL', 'P', 'SECTION', 'SMALL', 'SPAN', 'STRONG', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL'])
+const ELEMENTS = new Set(['A', 'B', 'BR', 'DETAILS', 'DIV', 'EM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR',
+  'I', 'LI', 'OL', 'P', 'SECTION', 'SMALL', 'SPAN', 'STRONG', 'SUMMARY', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL'])
 const ATTRIBUTES = new Set(['align', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'class', 'colspan',
   'dir', 'height', 'lang', 'role', 'rowspan', 'style', 'valign', 'width'])
 
@@ -15,7 +15,7 @@ export function emailPreviewLink(value: string | null): string | null {
   } catch { return null }
 }
 
-/** Parse in an inert template, then copy only static email elements into an isolated document. */
+/** Copy allowed mail markup into an isolated document. Native disclosures need no script. */
 export function emailPreviewDocument(html: string): string {
   if (typeof document === 'undefined') return ''
   const template = document.createElement('template')

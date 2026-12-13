@@ -13,6 +13,8 @@ import java.util.stream.Collectors;
 
 /** Short, shared reading content. Prose is selected whole by the report projection, never clipped here. */
 final class NotificationBriefingSection {
+    static final int ISSUE_LIMIT = 3;
+
     private NotificationBriefingSection() { }
 
     static String audience(Audience audience) {
@@ -55,16 +57,22 @@ final class NotificationBriefingSection {
     }
 
     /** Select delivery titles independently of summary length, preserving the final evidence boundary. */
+    static List<ReportBriefing.Item> reportItems(ReportEventFeedbackProjection.View view) {
+        return ReportBriefing.titleItems(view, ISSUE_LIMIT, NotificationRenderer::prose);
+    }
+
     static List<String> reportTitles(ReportEventFeedbackProjection.View view) {
-        var content = view.readingContent();
-        var findings = view.findings().stream()
-                .filter(finding -> !view.excludedEvidenceFindingIds().contains(finding.getId())).toList();
-        if (content.structuredContent() == null) return findings.stream()
+        return reportTitles(view, reportItems(view));
+    }
+
+    static List<String> reportTitles(ReportEventFeedbackProjection.View view, List<ReportBriefing.Item> items) {
+        if (view.readingContent().structuredContent() == null) return view.findings().stream()
+                .filter(finding -> !view.excludedEvidenceFindingIds().contains(finding.getId()))
                 .filter(finding -> finding.getArticle() != null)
                 .map(finding -> NotificationRenderer.prose(finding.getArticle().getTitle()))
                 .filter(NotificationBriefingSection::shortTitle)
-                .distinct().limit(3).toList();
-        return ReportBriefing.titles(view, 3, NotificationRenderer::prose);
+                .distinct().limit(ISSUE_LIMIT).toList();
+        return items.stream().map(ReportBriefing.Item::title).toList();
     }
 
     static String emptyReportMessage(ReportEventFeedbackProjection.View view) {

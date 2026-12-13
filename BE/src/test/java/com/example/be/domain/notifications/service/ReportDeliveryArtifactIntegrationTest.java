@@ -126,6 +126,11 @@ class ReportDeliveryArtifactIntegrationTest {
             assertEquals(2, multipart.getCount());
             assertTrue(multipart.getBodyPart(0).isMimeType("text/html"));
             String html = (String) multipart.getBodyPart(0).getContent();
+            var emailBody = Jsoup.parse(html);
+            assertTrue(emailBody.select("details[open]").isEmpty());
+            assertEquals(index == 0, emailBody.select("details > summary").eachText()
+                    .contains(NotificationKeywordSection.TITLE));
+            if (index == 0) assertTrue(html.indexOf("주요 이슈") < html.indexOf("<details>"));
             // SMTP canonicalizes text line endings to CRLF; content and attachment bytes must survive intact.
             assertEquals(artifacts.get(index).chunks().getFirst().replace("\r\n", "\n"), html.replace("\r\n", "\n"));
             var attachment = multipart.getBodyPart(1);

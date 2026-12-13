@@ -16,8 +16,7 @@ final class NotificationChangesSection {
 
     static void email(StringBuilder html, ReportChanges changes) {
         if (!hasContent(changes)) return;
-        html.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"table-layout:fixed;margin-top:20px\"><tbody><tr><td class=\"email-card\" bgcolor=\"#f8fafc\" style=\"padding:24px;border:1px solid #dde3eb;border-radius:12px;background:#f8fafc\"><h2 style=\"margin:0 0 10px;font-size:18px;color:#191f28\">")
-                .append(TITLE).append("</h2>");
+        EmailDisclosure.start(html, TITLE);
         note(html, periods(changes));
         if (hasIssueContent(changes)) {
             note(html, counts(changes));
@@ -44,7 +43,7 @@ final class NotificationChangesSection {
             }
             if (keywords.lowSample()) note(html, "유효 이슈가 5건 미만인 기간이 있어 작은 변화에도 비중이 크게 달라질 수 있습니다.");
         }
-        html.append("</td></tr></tbody></table>");
+        EmailDisclosure.end(html);
     }
 
     static void pdfBrief(ReportPdfLayout pdf, ReportChanges changes) throws IOException {

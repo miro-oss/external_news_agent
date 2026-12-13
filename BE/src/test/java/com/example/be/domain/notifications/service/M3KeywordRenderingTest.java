@@ -45,6 +45,8 @@ class M3KeywordRenderingTest {
                 new ReportKeywordDTO.Item("<script> & 미일치 키워드", 0, 0.0, List.of())));
         String html = renderEmail(stats);
         var dom = Jsoup.parse(html);
+        assertEquals(List.of(NotificationKeywordSection.TITLE), dom.select("details > summary").eachText());
+        assertTrue(dom.select("details[open]").isEmpty());
         assertTrue(dom.select("script,img").isEmpty());
         assertTrue(dom.text().contains("8건 / 전체 10건 · 80%"));
         assertTrue(dom.text().contains("6건 / 전체 10건 · 60%"));

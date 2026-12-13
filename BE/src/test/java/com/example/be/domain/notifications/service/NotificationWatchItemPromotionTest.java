@@ -60,14 +60,14 @@ class NotificationWatchItemPromotionTest {
                 .thenReturn(new DeliveryFeedback(Set.of(), null));
     }
 
-    @Test void previewAndActualEmailIncludePromotedCardBeyondDefaultTwoAndPdfKeepsAllEvents() throws Exception {
+    @Test void previewAndActualEmailIncludePromotedCardBeyondDefaultThreeAndPdfKeepsAllEvents() throws Exception {
         var report = report(3, 1, "공식 발표가 나오면 공급 일정을 확인합니다.");
         var original = report.getStructuredContent();
         report.promoteWatchItem(0);
         String preview = renderer.render(report, email).chunks().getFirst();
         var delivered = personalized.render(report, email, RECIPIENT);
         for (String html : List.of(preview, delivered.chunks().getFirst())) {
-            assertEquals(List.of("기존 사건 1", "기존 사건 2", "올린 관찰 1"), cardTitles(html));
+            assertEquals(List.of("기존 사건 1", "기존 사건 2", "기존 사건 3", "올린 관찰 1"), cardTitles(html));
             assertEquals(List.of("1. 기존 사건 1", "2. 기존 사건 2", "3. 기존 사건 3"), briefingTitles(html));
             assertTrue(html.contains("공식 발표가 나오면 공급 일정을 확인합니다."));
             assertTrue(html.contains("https://example.com/source-201"));
@@ -85,19 +85,19 @@ class NotificationWatchItemPromotionTest {
         report.promoteWatchItem(0);
         report.promoteWatchItem(1);
         String html = renderer.render(report, email).chunks().getFirst();
-        assertEquals(List.of("기존 사건 1", "기존 사건 2", "올린 관찰 3", "올린 관찰 1", "올린 관찰 2"), cardTitles(html));
+        assertEquals(List.of("기존 사건 1", "기존 사건 2", "기존 사건 3", "올린 관찰 3", "올린 관찰 1", "올린 관찰 2"), cardTitles(html));
         assertEquals(List.of("1. 기존 사건 1", "2. 기존 사건 2", "3. 기존 사건 3"), briefingTitles(html));
     }
 
-    @Test void selectionAlreadyWithinDefaultTwoIsNotRepeated() {
-        var report = report(1, 1, "후속 조건을 확인합니다.");
+    @Test void selectionAlreadyWithinDefaultThreeIsNotRepeated() {
+        var report = report(2, 1, "후속 조건을 확인합니다.");
         report.promoteWatchItem(0);
-        assertEquals(List.of("기존 사건 1", "올린 관찰 1"), cardTitles(renderer.render(report, email).chunks().getFirst()));
+        assertEquals(List.of("기존 사건 1", "기존 사건 2", "올린 관찰 1"), cardTitles(renderer.render(report, email).chunks().getFirst()));
     }
 
     @Test void reportsWithoutExplicitSelectionsKeepDefaultEmailAndTelegramLimits() {
         var report = report(4, 1, "관찰만 하는 항목입니다.");
-        assertEquals(List.of("기존 사건 1", "기존 사건 2"), cardTitles(renderer.render(report, email).chunks().getFirst()));
+        assertEquals(List.of("기존 사건 1", "기존 사건 2", "기존 사건 3"), cardTitles(renderer.render(report, email).chunks().getFirst()));
         String telegram = renderer.render(report, NotificationChannel.builder().channelType(ChannelType.TELEGRAM).maxLength(3500).build())
                 .chunks().getFirst();
         assertTrue(telegram.contains("기존 사건 3"));
@@ -114,7 +114,7 @@ class NotificationWatchItemPromotionTest {
                 "hash", Status.PENDING, null, null, LocalDateTime.of(2026, 11, 9, 12, 0), rejected, rejected.event().key())));
         var actual = personalized.render(report, email, RECIPIENT);
         for (String html : List.of(renderer.render(report, email).chunks().getFirst(), actual.chunks().getFirst())) {
-            assertEquals(List.of("기존 사건 1", "기존 사건 2", "올린 관찰 2"), cardTitles(html));
+            assertEquals(List.of("기존 사건 1", "기존 사건 2", "기존 사건 3", "올린 관찰 2"), cardTitles(html));
             assertFalse(html.contains("https://example.com/source-201"));
         }
         assertFalse(pdf(actual).contains("올린 관찰 1"));
@@ -129,7 +129,7 @@ class NotificationWatchItemPromotionTest {
         when(feedback.prepare(eq(report), eq(RECIPIENT), any(ReportEventFeedbackProjection.View.class)))
                 .thenReturn(new DeliveryFeedback(Set.of(201L), null));
         var actual = personalized.render(report, email, RECIPIENT);
-        assertEquals(List.of("기존 사건 1", "기존 사건 2", "올린 관찰 2"), cardTitles(actual.chunks().getFirst()));
+        assertEquals(List.of("기존 사건 1", "기존 사건 2", "기존 사건 3", "올린 관찰 2"), cardTitles(actual.chunks().getFirst()));
         assertFalse(actual.chunks().getFirst().contains("https://example.com/source-201"));
         assertFalse(pdf(actual).contains("올린 관찰 1"));
         assertFalse(pdf(actual).contains("https://example.com/source-201"));
@@ -150,17 +150,17 @@ class NotificationWatchItemPromotionTest {
     }
 
     @Test void selectionRequiresExactFinalTextAndAllEvidenceInsteadOfTitleOrSourceSimilarity() {
-        var report = report(2, 1, "원래 관찰 조건");
+        var report = report(3, 1, "원래 관찰 조건");
         report.promoteWatchItem(0);
         var original = report.getStructuredContent();
         var events = new ArrayList<>(original.importantEvents());
         events.add(new ReportContent.ImportantEvent("올린 관찰 1", "다른 내용", null, List.of(201L)));
         var changed = new ReportContent(List.of(), events, List.of(), List.of());
         var view = new ReportEventFeedbackProjection.View(visible(report).findings(), new ReportReadingContent("", changed), false);
-        assertEquals(List.of("기존 사건 1", "기존 사건 2"), cardTitles(renderer.render(report, email, view, null).chunks().getFirst()));
+        assertEquals(List.of("기존 사건 1", "기존 사건 2", "기존 사건 3"), cardTitles(renderer.render(report, email, view, null).chunks().getFirst()));
         var full = projection.projectForDelivery(report, visible(report), List.of());
         var missingEvidence = new ReportEventFeedbackProjection.View(full.findings().stream().filter(f -> f.getId() != 201L).toList(), full.readingContent(), false);
-        assertEquals(List.of("기존 사건 1", "기존 사건 2"), cardTitles(renderer.render(report, email, missingEvidence, null).chunks().getFirst()));
+        assertEquals(List.of("기존 사건 1", "기존 사건 2", "기존 사건 3"), cardTitles(renderer.render(report, email, missingEvidence, null).chunks().getFirst()));
     }
 
     private NewsReport report(int ordinaryCount, int watchCount, String reason) {

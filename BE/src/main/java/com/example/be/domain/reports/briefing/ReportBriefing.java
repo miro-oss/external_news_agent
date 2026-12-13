@@ -38,7 +38,13 @@ public record ReportBriefing(String version, List<Item> items, List<WatchItem> w
     /** Normalize delivery text before measuring and deduplicating, without changing the stored/web reading view. */
     public static List<String> titles(ReportEventFeedbackProjection.View view, int maximum,
                                       UnaryOperator<String> titleNormalizer) {
-        return select(view, maximum, true, titleNormalizer).items().stream().map(Item::title).toList();
+        return titleItems(view, maximum, titleNormalizer).stream().map(Item::title).toList();
+    }
+
+    /** Keep the selected source IDs and original summary with each delivery headline. */
+    public static List<Item> titleItems(ReportEventFeedbackProjection.View view, int maximum,
+                                        UnaryOperator<String> titleNormalizer) {
+        return select(view, maximum, true, titleNormalizer).items();
     }
 
     private static ReportBriefing select(ReportEventFeedbackProjection.View view, int maximum, boolean titlesOnly,
