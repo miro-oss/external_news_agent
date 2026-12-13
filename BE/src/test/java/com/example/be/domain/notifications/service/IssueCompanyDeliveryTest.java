@@ -70,7 +70,7 @@ class IssueCompanyDeliveryTest {
         }
         String email = new NotificationRenderer(null, null, null, summary).render(report,
                 NotificationChannel.builder().channelType(ChannelType.EMAIL).build(), view,
-                null, null, pdf.companyPages(), null, null, null, null, rawCompanies).chunks().getFirst();
+                null, null, pdf.companyPages(), null, null, rawCompanies).chunks().getFirst();
         String text = Jsoup.parse(email).text();
         assertTrue(text.contains("검증기업이 협약을 체결했다."));
         assertTrue(text.contains("참고기업도 원문에 언급됐다."));
@@ -140,7 +140,7 @@ class IssueCompanyDeliveryTest {
         }
         var renderer = new NotificationRenderer(null, null, null, summary);
         String email = renderer.render(report, NotificationChannel.builder().channelType(ChannelType.EMAIL).build(), view,
-                null, null, pdf.companyPages(), null, null, null, null, companies).chunks().getFirst();
+                null, null, pdf.companyPages(), null, null, companies).chunks().getFirst();
         String emailText = Jsoup.parse(email).text();
         assertFalse(emailText.contains("확인된 기업"));
         assertFalse(emailText.contains("첨부 PDF p."));

@@ -1,50 +1,17 @@
 package com.example.be.domain.notifications.service;
 
 import com.example.be.domain.reports.comparison.ReportChanges;
-import org.springframework.web.util.HtmlUtils;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 
-/** The same saved comparison is readable in mail and in its offline attachment. */
+/** Saved issue and keyword comparisons for the PDF attachment. */
 final class NotificationChangesSection {
     private NotificationChangesSection() { }
     private static final String TITLE = "지난 보고서와 달라진 점";
     private static final String BASIS = "새로 포함은 사건의 최초 발생을 뜻하지 않습니다. 수치는 수집한 유효 이슈 기준입니다.";
-
-    static void email(StringBuilder html, ReportChanges changes) {
-        if (!hasContent(changes)) return;
-        EmailDisclosure.start(html, TITLE);
-        note(html, periods(changes));
-        if (hasIssueContent(changes)) {
-            note(html, counts(changes));
-            for (var item : briefItems(changes)) {
-                html.append("<p style=\"margin:14px 0 4px;font-size:14px;line-height:1.6;color:#191f28;overflow-wrap:anywhere\"><strong>")
-                        .append(escape(type(item.type()) + " · " + item.title())).append("</strong></p>");
-                note(html, item.summary());
-            }
-            if (visibleItems(changes).size() > briefItems(changes).size()) note(html, "나머지 변화와 양쪽 근거는 첨부 PDF의 변화 비교 상세에서 확인하세요.");
-            note(html, BASIS);
-        }
-        var keywords = changes.keywordChanges();
-        if (hasKeywordContent(keywords)) {
-            html.append("<h3 style=\"margin:20px 0 8px;font-size:15px;color:#191f28\">키워드 변화</h3>");
-            note(html, keywords.message());
-            note(html, denominator(keywords));
-            note(html, "이전(회색) → 이번(파랑) · 비중 0~100% 동일 눈금");
-            for (var item : keywords.items().stream().limit(3).toList()) {
-                html.append("<p style=\"margin:12px 0 4px;font-size:13px;color:#191f28;overflow-wrap:anywhere\"><strong>")
-                        .append(escape(item.keyword())).append("</strong></p>");
-                note(html, amount(item));
-                bar(html, item.previousSharePercent(), "#94a3b8");
-                bar(html, item.currentSharePercent(), "#1b64da");
-            }
-            if (keywords.lowSample()) note(html, "유효 이슈가 5건 미만인 기간이 있어 작은 변화에도 비중이 크게 달라질 수 있습니다.");
-        }
-        EmailDisclosure.end(html);
-    }
 
     static void pdfBrief(ReportPdfLayout pdf, ReportChanges changes) throws IOException {
         if (!hasContent(changes)) return;
@@ -155,16 +122,4 @@ final class NotificationChangesSection {
     private static String share(Double value) { return value == null ? "비중 없음" : number(value) + "%"; }
     private static double bounded(Double value) { return value == null || !Double.isFinite(value) ? 0 : Math.max(0, Math.min(100, value)); }
     private static String number(double value) { return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString(); }
-    private static void bar(StringBuilder html, Double share, String color) {
-        double width = bounded(share);
-        html.append("<table role=\"presentation\" aria-hidden=\"true\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"table-layout:fixed;margin-top:4px\"><tbody><tr>");
-        if (width > 0) html.append("<td width=\"").append(number(width)).append("%\" height=\"5\" bgcolor=\"").append(color).append("\" style=\"height:5px;line-height:0;font-size:0\"></td>");
-        if (width < 100) html.append("<td width=\"").append(number(100-width)).append("%\" height=\"5\" bgcolor=\"#e2e8f0\" style=\"height:5px;line-height:0;font-size:0\"></td>");
-        html.append("</tr></tbody></table>");
-    }
-    private static String escape(String value) { return HtmlUtils.htmlEscape(value == null ? "" : value); }
-    private static void note(StringBuilder html, String value) {
-        html.append("<p style=\"margin:7px 0 0;font-size:12px;line-height:1.7;color:#636c78;overflow-wrap:anywhere;word-break:break-word\">")
-                .append(escape(value)).append("</p>");
-    }
 }

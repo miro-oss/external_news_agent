@@ -71,7 +71,7 @@ class PersonalizedNotificationRendererTest {
     }
 
     @Test
-    void emailAndPdfShareOneComparisonProjectedAgainstTheFinalRecipientView() {
+    void onlyPdfReceivesComparisonProjectedAgainstTheFinalRecipientView() {
         var fixture = fixture(false);
         prepare(fixture, List.of(), Set.of());
         when(feedback.hasActivePersonalPolicies(RECIPIENT_ID)).thenReturn(true);
@@ -404,7 +404,7 @@ class PersonalizedNotificationRendererTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void keywordProjectionIsSharedWithPdfAndActivePersonalPolicyCannotExposeUnassessedCandidates(boolean active) throws Exception {
+    void onlyPdfReceivesEligibleKeywordsAndActivePersonalPolicyStillSuppressesThem(boolean active) throws Exception {
         var fixture = fixture(false);
         prepare(fixture, List.of(), Set.of());
         var keywords = mock(com.example.be.domain.reports.keyword.ReportKeywordService.class);
@@ -422,14 +422,15 @@ class PersonalizedNotificationRendererTest {
                 new ReportPdfRenderer(mock(com.example.be.domain.reports.dart.ReportDartService.class)));
         var result = actual.render(fixture.report(), NotificationChannel.builder().channelType(ChannelType.EMAIL)
                 .maxLength(3500).build(), RECIPIENT_ID);
+        String html = result.chunks().getFirst();
+        assertFalse(html.contains(NotificationKeywordSection.TITLE));
+        assertFalse(html.contains("HBM"));
         try (var document = Loader.loadPDF(result.attachments().getFirst().content())) {
-            String pdfText = new PDFTextStripper().getText(document);
-            for (var text : List.of(org.jsoup.Jsoup.parse(result.chunks().getFirst()).text(), pdfText)) {
-                if (active) {
-                    assertFalse(text.contains("키워드로 보는 이슈"));
-                    assertFalse(text.contains("HBM"));
-                } else assertTrue(text.replaceAll("\\s", "").contains("4건/전체10건·40%"));
-            }
+            String text = new PDFTextStripper().getText(document);
+            if (active) {
+                assertFalse(text.contains(NotificationKeywordSection.TITLE));
+                assertFalse(text.contains("HBM"));
+            } else assertTrue(text.replaceAll("\\s", "").contains("4건/전체10건·40%"));
         }
         if (active) verify(keywords, never()).projectForDelivery(any(), any());
         else verify(keywords, times(1)).projectForDelivery(eq(fixture.report()), any());

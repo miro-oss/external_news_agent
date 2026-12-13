@@ -85,7 +85,7 @@ public class PersonalizedNotificationRenderer {
         var companies = renderer.projectCompanies(report, delivered);
         ReportPdfRenderer.Result pdf = pdfRenderer.renderDetailed(report, delivered, insight, coverage, unavailableAudience, keywords, changes, companies);
         RenderedNotification rendered = renderer.render(report, channel, delivered, feedbackUrl(prepared.token()), insight,
-                pdf.companyPages(), coverage, unavailableAudience, keywords, changes, companies);
+                pdf.companyPages(), coverage, unavailableAudience, companies);
         return new RenderedNotification(rendered.subject(), rendered.parseMode(), rendered.chunks(),
                 List.of(new NotificationAttachment("news-report-" + report.getId() + ".pdf", "application/pdf", pdf.bytes())));
     }

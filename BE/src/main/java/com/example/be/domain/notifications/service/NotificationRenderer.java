@@ -133,32 +133,14 @@ public class NotificationRenderer {
                                        ReportInsightDTO.AudienceInsight insight, Map<String, Integer> companyPages,
                                        ReportCoverageDTO.View coverage, Audience unavailableAudience) {
         return render(report, channel, view, feedbackUrl, insight, companyPages, coverage, unavailableAudience,
-                channel.getChannelType() == ChannelType.EMAIL ? projectKeywords(report, view, false) : null);
+                channel.getChannelType() == ChannelType.EMAIL ? projectCompanies(report, view) : List.of());
     }
 
     public RenderedNotification render(NewsReport report, NotificationChannel channel,
                                        ReportEventFeedbackProjection.View view, String feedbackUrl,
                                        ReportInsightDTO.AudienceInsight insight, Map<String, Integer> companyPages,
                                        ReportCoverageDTO.View coverage, Audience unavailableAudience,
-                                       ReportKeywordDTO.View keywords) {
-        return render(report, channel, view, feedbackUrl, insight, companyPages, coverage, unavailableAudience, keywords,
-                channel.getChannelType() == ChannelType.EMAIL ? projectChanges(report, view, false) : null);
-    }
-
-    public RenderedNotification render(NewsReport report, NotificationChannel channel,
-                                       ReportEventFeedbackProjection.View view, String feedbackUrl,
-                                       ReportInsightDTO.AudienceInsight insight, Map<String, Integer> companyPages,
-                                       ReportCoverageDTO.View coverage, Audience unavailableAudience,
-                                       ReportKeywordDTO.View keywords, ReportChanges changes) {
-        return render(report, channel, view, feedbackUrl, insight, companyPages, coverage, unavailableAudience,
-                keywords, changes, channel.getChannelType() == ChannelType.EMAIL ? projectCompanies(report, view) : List.of());
-    }
-
-    public RenderedNotification render(NewsReport report, NotificationChannel channel,
-                                       ReportEventFeedbackProjection.View view, String feedbackUrl,
-                                       ReportInsightDTO.AudienceInsight insight, Map<String, Integer> companyPages,
-                                       ReportCoverageDTO.View coverage, Audience unavailableAudience,
-                                       ReportKeywordDTO.View keywords, ReportChanges changes, List<CompanyAttachment> companies) {
+                                       List<CompanyAttachment> companies) {
         List<Finding> findings = view.findings();
         ReportReadingContent content = view.readingContent();
         NotificationInsightBrief brief = NotificationInsightBrief.from(insight, findings, view.excludedEvidenceFindingIds());
@@ -166,7 +148,7 @@ public class NotificationRenderer {
                 + "\">이슈 피드백 · 내 수신 기준</a>" : "";
         if (channel.getChannelType() == ChannelType.EMAIL) {
             var visibleCompanies = NotificationCompanyVisibility.visible(report, view, companies);
-            RenderedNotification rendered = renderEmail(report, view, insight, companyPages, coverage, unavailableAudience, keywords, changes, visibleCompanies);
+            RenderedNotification rendered = renderEmail(report, view, insight, companyPages, coverage, unavailableAudience, visibleCompanies);
             if (link.isEmpty()) return rendered;
             String footer = "<p style=\"margin:24px 0;color:#636c78;font-size:13px\">" + link
                     + "<br>이 링크는 수신자 전용입니다.</p>";
@@ -208,7 +190,7 @@ public class NotificationRenderer {
     private RenderedNotification renderEmail(NewsReport report, ReportEventFeedbackProjection.View view,
                                              ReportInsightDTO.AudienceInsight insight, Map<String, Integer> companyPages,
                                              ReportCoverageDTO.View coverage, Audience unavailableAudience,
-                                             ReportKeywordDTO.View keywords, ReportChanges changes, List<CompanyAttachment> companies) {
+                                             List<CompanyAttachment> companies) {
         List<Finding> findings = view.findings();
         ReportReadingContent content = view.readingContent();
         String subject = "[뉴스 보고서] " + singleLine(normalize(report.getTitle()));
@@ -247,9 +229,6 @@ public class NotificationRenderer {
             html.append("</td></tr></tbody></table>");
         }
         if (cards.isEmpty()) appendSources(html, findings, true);
-        // Keep issue cards first even in mail clients that flatten native disclosures.
-        NotificationChangesSection.email(html, changes);
-        NotificationKeywordSection.email(html, keywords);
         appendReportLink(html, report, true);
         html.append("<!-- feedback-footer -->");
         String dartBlock = dartSummary.render(reportUrl(report), companyPages, companies);

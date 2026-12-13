@@ -8,12 +8,12 @@ import com.example.be.domain.reports.dart.ReportDartService;
 import com.example.be.domain.reports.entity.NewsReport;
 import com.example.be.domain.reports.entity.ReportContent;
 import com.example.be.domain.reports.keyword.ReportKeywordDTO;
+import com.example.be.domain.reports.keyword.ReportKeywordService;
 import com.example.be.domain.reports.service.ReportEventFeedbackProjection;
 import com.example.be.domain.reports.service.ReportReadingContent;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -22,7 +22,6 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -37,28 +36,21 @@ class M3KeywordRenderingTest {
             new ReportReadingContent("", new ReportContent(List.of("등록 키워드의 이슈 분포를 확인합니다."),
                     List.of(), List.of(), List.of())), false);
 
-    @Test void staticEmailAndPdfShareCountsWithoutExternalAssetsAndPreserveNavigation() throws Exception {
+    @Test void pdfKeepsKeywordCountsAndNavigation() throws Exception {
         var stats = available(10, List.of(
                 new ReportKeywordDTO.Item("HBM", 8, 80.0, List.of(new ReportKeywordDTO.RelatedKeyword("패키징", 5))),
                 new ReportKeywordDTO.Item("패키징", 6, 60.0, List.of(new ReportKeywordDTO.RelatedKeyword("HBM", 5))),
                 new ReportKeywordDTO.Item("차세대 고대역폭 메모리용 첨단 반도체 패키징 공정 장비 및 공급망", 3, 30.0, List.of()),
                 new ReportKeywordDTO.Item("<script> & 미일치 키워드", 0, 0.0, List.of())));
-        String html = renderEmail(stats);
-        var dom = Jsoup.parse(html);
-        assertEquals(List.of(NotificationKeywordSection.TITLE), dom.select("details > summary").eachText());
-        assertTrue(dom.select("details[open]").isEmpty());
-        assertTrue(dom.select("script,img").isEmpty());
-        assertTrue(dom.text().contains("8건 / 전체 10건 · 80%"));
-        assertTrue(dom.text().contains("6건 / 전체 10건 · 60%"));
-        assertFalse(dom.text().contains("0건 / 전체 10건 · 0%"));
-        assertTrue(dom.text().contains("상위 3개 표시 · 나머지 등록 키워드 1개 생략"));
-        assertTrue(dom.text().contains("함께 나온 키워드 · 패키징 5건"));
-        assertTrue(dom.text().contains("비중 합이 100%를 넘을 수 있습니다"));
-        assertTrue(html.contains("width=\"80%\""));
         var output = pdf.renderDetailed(report, view, null, null, null, stats);
         try (var document = Loader.loadPDF(output.bytes())) {
             String text = new PDFTextStripper().getText(document).replaceAll("\\s", "");
+            assertTrue(text.contains("키워드로보는이슈"));
             assertTrue(text.contains("8건/전체10건·80%"));
+            assertTrue(text.contains("6건/전체10건·60%"));
+            assertFalse(text.contains("0건/전체10건·0%"));
+            assertTrue(text.contains("상위3개표시·나머지등록키워드1개생략"));
+            assertTrue(text.contains("비중합이100%를넘을수있습니다"));
             assertTrue(text.contains("함께나온키워드·패키징5건"));
             assertTrue(text.indexOf("키워드로보는이슈") < text.indexOf("중요이벤트"));
             assertTrue(document.getDocumentCatalog().getNames().getDests().getNames().keySet()
@@ -66,14 +58,13 @@ class M3KeywordRenderingTest {
             Path directory = Path.of("build/reports/notifications/m3");
             Files.createDirectories(directory);
             Files.write(directory.resolve("keywords.pdf"), output.bytes());
-            Files.writeString(directory.resolve("keywords-email.html"), html);
             var raster = new PDFRenderer(document);
             for (int page = 0; page < document.getNumberOfPages(); page++)
                 ImageIO.write(raster.renderImageWithDPI(page, 110), "png", directory.resolve("keywords-" + (page + 1) + ".png").toFile());
         }
     }
 
-    @Test void bothFormatsShowOnlyTopThreeAndCountAllOmittedKeywordsForEachBasis() throws Exception {
+    @Test void pdfShowsOnlyTopThreeAndCountsAllOmittedKeywordsForEachBasis() throws Exception {
         var items = List.of(
                 new ReportKeywordDTO.Item("TOP1-HBM", 9, 90.0, List.of()),
                 new ReportKeywordDTO.Item("TOP2-패키징", 8, 80.0, List.of()),
@@ -84,81 +75,72 @@ class M3KeywordRenderingTest {
         for (String rule : List.of("report-keywords.v1", "report-keywords.recovered-selected.v1", "report-keywords.selected.v1")) {
             var stats = new ReportKeywordDTO.View(ReportKeywordDTO.Status.AVAILABLE, null, rule,
                     OffsetDateTime.parse("2026-11-02T09:00:00+09:00"), "해당 실행 수집 기준", 10, items, 4);
-            String emailText = Jsoup.parse(renderEmail(stats)).text();
             try (var document = Loader.loadPDF(pdf.renderDetailed(report, view, null, null, null, stats).bytes())) {
-                for (String text : List.of(emailText, new PDFTextStripper().getText(document))) {
-                    String compact = text.replaceAll("\\s", "");
-                    assertTrue(compact.contains("TOP1-HBM"));
-                    assertTrue(compact.contains("TOP2-패키징"));
-                    assertTrue(compact.contains("TOP3-장비"));
-                    assertFalse(compact.contains("OMITTED4"));
-                    assertFalse(compact.contains("OMITTED5"));
-                    assertFalse(compact.contains("OMITTED6"));
-                    assertTrue(compact.contains("상위3개표시·나머지등록키워드7개생략"));
-                    assertFalse(compact.contains("첨부PDF에는"));
-                    assertTrue(compact.contains(rule.contains("selected")
-                            ? "9건/보고서포함10건·90%" : "9건/전체10건·90%"));
-                }
+                String compact = new PDFTextStripper().getText(document).replaceAll("\\s", "");
+                assertTrue(compact.contains("TOP1-HBM"));
+                assertTrue(compact.contains("TOP2-패키징"));
+                assertTrue(compact.contains("TOP3-장비"));
+                assertFalse(compact.contains("OMITTED4"));
+                assertFalse(compact.contains("OMITTED5"));
+                assertFalse(compact.contains("OMITTED6"));
+                assertTrue(compact.contains("상위3개표시·나머지등록키워드7개생략"));
+                assertFalse(compact.contains("첨부PDF에는"));
+                assertTrue(compact.contains(rule.contains("selected")
+                        ? "9건/보고서포함10건·90%" : "9건/전체10건·90%"));
             }
         }
     }
 
     @Test void zeroDenominatorAndUnavailableAreNotPresentedAsZeroPercent() throws Exception {
         var empty = available(0, List.of(new ReportKeywordDTO.Item("HBM", 0, null, List.of())));
-        String html = renderEmail(empty);
-        assertFalse(html.contains(NotificationKeywordSection.TITLE));
-        assertFalse(Jsoup.parse(html).text().contains("· 0%"));
-        assertFalse(html.contains("bgcolor=\"#1b64da\""));
+        try (var document = Loader.loadPDF(pdf.renderDetailed(report, view, null, null, null, empty).bytes())) {
+            String text = new PDFTextStripper().getText(document);
+            assertFalse(text.contains(NotificationKeywordSection.TITLE));
+            assertFalse(text.contains("· 0%"));
+        }
         for (String reason : List.of("NO_SNAPSHOT", "INCOMPLETE_SOURCE", "MISSING_COLLECTION_CONTEXT",
                 "INVALID_SNAPSHOT", "COMPANY_SCOPE_UNVERIFIED", "PERSONALIZATION_UNVERIFIED")) {
             var unavailable = new ReportKeywordDTO.View(ReportKeywordDTO.Status.UNAVAILABLE, reason, null, null,
                     "해당 실행 수집 기준", null, List.of(), 0);
-            assertFalse(renderEmail(unavailable).contains(NotificationKeywordSection.TITLE));
-            assertFalse(renderEmail(unavailable).contains("전체 0건"));
             try (var document = Loader.loadPDF(pdf.renderDetailed(report, view, null, null, null, unavailable).bytes())) {
                 assertFalse(new PDFTextStripper().getText(document).contains(NotificationKeywordSection.TITLE));
             }
         }
     }
 
-    @Test void recoveredSelectedIssuesUseAnExplicitReportOnlyBasisInBothFormats() throws Exception {
+    @Test void recoveredSelectedIssuesUseAnExplicitReportOnlyBasisInPdf() throws Exception {
         var stats = new ReportKeywordDTO.View(ReportKeywordDTO.Status.AVAILABLE, null,
                 "report-keywords.recovered-selected.v1", OffsetDateTime.parse("2026-11-02T09:00:00+09:00"),
                 "2026-10-26 ~ 2026-11-01 수집 기준 (한국시간)", 4,
                 List.of(new ReportKeywordDTO.Item("HBM", 3, 75.0, List.of())), 0);
-        String emailText = Jsoup.parse(renderEmail(stats)).text();
         try (var document = Loader.loadPDF(pdf.renderDetailed(report, view, null, null, null, stats).bytes())) {
-            for (String text : List.of(emailText, new PDFTextStripper().getText(document))) {
-                String compact = text.replaceAll("\\s", "");
-                assertTrue(compact.contains("보고서포함이슈4건"));
-                assertTrue(compact.contains("이보고서에포함된유효이슈기준입니다."));
-                assertTrue(compact.contains("3건/보고서포함4건·75%"));
-                assertFalse(compact.contains("상위선정전"));
-                assertFalse(compact.contains("3건/전체4건"));
-            }
+            String compact = new PDFTextStripper().getText(document).replaceAll("\\s", "");
+            assertTrue(compact.contains("보고서포함이슈4건"));
+            assertTrue(compact.contains("이보고서에포함된유효이슈기준입니다."));
+            assertTrue(compact.contains("3건/보고서포함4건·75%"));
+            assertFalse(compact.contains("상위선정전"));
+            assertFalse(compact.contains("3건/전체4건"));
         }
     }
 
-    @Test void telegramKeepsItsExistingOutputWhenKeywordDataIsProvided() {
-        var channel = NotificationChannel.builder().channelType(ChannelType.TELEGRAM).maxLength(3500).build();
-        var withKeywords = email.render(report, channel, view, null, null, Map.of(), null, null, available(10, List.of()));
-        var without = email.render(report, channel, view, null, null, Map.of(), null, null, null);
-        assertEquals(without.chunks(), withKeywords.chunks());
+    @Test void htmlAndTelegramDoNotQueryKeywordData() {
+        var service = mock(ReportKeywordService.class);
+        email.setKeywordService(service);
+        for (var type : ChannelType.values()) {
+            var channel = NotificationChannel.builder().channelType(type).maxLength(3500).build();
+            var message = email.render(report, channel, view, null);
+            assertFalse(message.chunks().getFirst().contains(NotificationKeywordSection.TITLE));
+        }
+        verifyNoInteractions(service);
     }
 
-    @Test void noMatchedKeywordOmitsTheWholeSectionInBothFormats() throws Exception {
+    @Test void noMatchedKeywordOmitsTheWholeSectionInPdf() throws Exception {
         for (var stats : List.of(available(10, List.of()), available(10,
                 List.of(new ReportKeywordDTO.Item("HBM", 0, 0.0, List.of()))))) {
-            assertFalse(renderEmail(stats).contains(NotificationKeywordSection.TITLE));
             try (var document = Loader.loadPDF(pdf.renderDetailed(report, view, null, null, null, stats).bytes())) {
                 assertFalse(new PDFTextStripper().getText(document).contains(NotificationKeywordSection.TITLE));
             }
         }
-    }
-
-    private String renderEmail(ReportKeywordDTO.View stats) {
-        return email.render(report, NotificationChannel.builder().channelType(ChannelType.EMAIL).maxLength(3500).build(),
-                view, null, null, Map.of(), null, null, stats).chunks().getFirst();
     }
 
     private ReportKeywordDTO.View available(int count, List<ReportKeywordDTO.Item> items) {

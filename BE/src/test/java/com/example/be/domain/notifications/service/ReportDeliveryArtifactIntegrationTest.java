@@ -105,6 +105,7 @@ class ReportDeliveryArtifactIntegrationTest {
         assertFalse(publicPreview.chunks().getFirst().contains("공용 제외"));
         assertTrue(publicPreview.chunks().getFirst().contains("개인 제외 사건"));
         assertFalse(publicPreview.chunks().getFirst().contains("synthetic-recipient"));
+        assertFalse(publicPreview.chunks().getFirst().contains(NotificationKeywordSection.TITLE));
 
         var artifacts = new ArrayList<RenderedNotification>();
         for (long recipient : List.of(1L, 2L)) {
@@ -127,10 +128,11 @@ class ReportDeliveryArtifactIntegrationTest {
             assertTrue(multipart.getBodyPart(0).isMimeType("text/html"));
             String html = (String) multipart.getBodyPart(0).getContent();
             var emailBody = Jsoup.parse(html);
-            assertTrue(emailBody.select("details[open]").isEmpty());
-            assertEquals(index == 0, emailBody.select("details > summary").eachText()
-                    .contains(NotificationKeywordSection.TITLE));
-            if (index == 0) assertTrue(html.indexOf("주요 이슈") < html.indexOf("<details>"));
+            assertTrue(emailBody.select("details, summary").isEmpty());
+            assertFalse(html.contains("지난 보고서와 달라진 점"));
+            assertFalse(html.contains("키워드 변화"));
+            assertFalse(html.contains(NotificationKeywordSection.TITLE));
+            assertFalse(emailBody.text().replaceAll("\\s", "").contains("2건/전체2건·100%"));
             // SMTP canonicalizes text line endings to CRLF; content and attachment bytes must survive intact.
             assertEquals(artifacts.get(index).chunks().getFirst().replace("\r\n", "\n"), html.replace("\r\n", "\n"));
             var attachment = multipart.getBodyPart(1);
@@ -141,7 +143,9 @@ class ReportDeliveryArtifactIntegrationTest {
             assertArrayEquals(artifacts.get(index).attachments().getFirst().content(), bytes);
             try (var document = Loader.loadPDF(bytes)) {
                 String pdf = new PDFTextStripper().getText(document);
-                for (String text : List.of(Jsoup.parse(html).text(), pdf)) {
+                if (index == 0) assertTrue(pdf.replaceAll("\\s", "").contains("2건/전체2건·100%"));
+                else assertFalse(pdf.contains(NotificationKeywordSection.TITLE));
+                for (String text : List.of(emailBody.text(), pdf)) {
                     assertTrue(text.contains("허용 사건"));
                     assertTrue(text.contains("허용기업"));
                     assertFalse(text.contains("공용 제외"));
@@ -150,8 +154,6 @@ class ReportDeliveryArtifactIntegrationTest {
                     assertEquals(index == 0, text.contains("개인제외기업"));
                     assertTrue(text.contains("관련 기사 1건 · 1개 매체"));
                     String compact = text.replaceAll("\\s", "");
-                    if (index == 0) assertTrue(compact.contains("2건/전체2건·100%"));
-                    else assertFalse(text.contains("키워드로 보는 이슈"));
                     assertEquals(mode == Mode.MANUAL_INSIGHT || mode == Mode.AUTOMATIC_READY, text.contains("허용 판단"));
                     if (mode == Mode.AUTOMATIC_UNAVAILABLE)
                         assertTrue(compact.contains("관점분석이준비되지않아기본보고서만전달합니다."));
