@@ -32,7 +32,8 @@ class AgentPropertiesTest {
                 "analyze.ko.v12+perspective.ko.v1+sensitivity.ko.v2",
                 properties.getFreeAnalysisPromptVersion());
         assertEquals("insight.ko.v2+perspective.ko.v1", properties.getInsightPromptVersion());
-        assertEquals("gpt-4.1-nano", properties.getRelevanceFreeModel());
+        assertEquals("gpt-6-luna", properties.getFreeModel());
+        assertEquals("gpt-6-luna", properties.getRelevanceFreeModel());
         assertEquals(Duration.ofSeconds(240), properties.getRelevanceTimeout());
         assertEquals(Duration.ofSeconds(90), properties.getAnalyzeTimeout());
         assertEquals(Duration.ofSeconds(60), properties.getInsightTimeout());
@@ -48,12 +49,17 @@ class AgentPropertiesTest {
         // Read only the checked-in YAML; do not process external Spring config imports.
         var source = new YamlPropertySourceLoader()
                 .load("application", new ClassPathResource("application.yml")).getFirst();
-        MockEnvironment environment = new MockEnvironment().withProperty("OPENAI_MODEL", "global-free-model");
+        MockEnvironment environment = new MockEnvironment();
         environment.getPropertySources().addLast(source);
 
         AgentProperties defaults = Binder.get(environment).bind("news.agent", AgentProperties.class).get();
-        assertEquals("global-free-model", defaults.getFreeModel());
-        assertEquals("gpt-4.1-nano", defaults.getRelevanceFreeModel());
+        assertEquals("gpt-6-luna", defaults.getFreeModel());
+        assertEquals("gpt-6-luna", defaults.getRelevanceFreeModel());
+
+        environment.setProperty("OPENAI_MODEL", "global-free-model");
+        AgentProperties general = Binder.get(environment).bind("news.agent", AgentProperties.class).get();
+        assertEquals("global-free-model", general.getFreeModel());
+        assertEquals("gpt-6-luna", general.getRelevanceFreeModel());
 
         environment.setProperty("TOPIC_RELEVANCE_OPENAI_MODEL", "dedicated-relevance-model");
         AgentProperties configured = Binder.get(environment).bind("news.agent", AgentProperties.class).get();

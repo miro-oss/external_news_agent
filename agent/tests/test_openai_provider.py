@@ -28,7 +28,7 @@ def response_body(text='{"ok":true}', *, status="completed", reason=None, refusa
         "id": "resp_test",
         "object": "response",
         "created_at": 1,
-        "model": "gpt-4.1-nano-2025-04-14",
+        "model": "gpt-6-luna",
         "status": status,
         "incomplete_details": {"reason": reason} if reason else None,
         "output": [
@@ -94,12 +94,13 @@ def test_all_task_schemas_use_responses_strict_contract(output_model):
 
     assert str(requests[0].url) == "https://api.openai.com/v1/responses"
     payload = json.loads(requests[0].content)
-    assert payload["model"] == "gpt-4.1-nano"
+    assert payload["model"] == "gpt-6-luna"
     assert payload["instructions"].startswith("Return JSON only.")
     assert payload["input"] == "기사 본문"
     assert payload["store"] is False
     assert payload["max_output_tokens"] == 4096
-    assert payload["temperature"] == 0
+    assert payload["reasoning"] == {"effort": "low"}
+    assert "temperature" not in payload
     assert payload["text"]["format"]["type"] == "json_schema"
     assert payload["text"]["format"]["strict"] is True
     assert payload["text"]["format"]["schema"]["type"] == "object"
@@ -107,10 +108,10 @@ def test_all_task_schemas_use_responses_strict_contract(output_model):
     assert_strict(payload["text"]["format"]["schema"])
     assert schema == original
     assert result.provider == "openai"
-    assert result.model == "gpt-4.1-nano"
+    assert result.model == "gpt-6-luna"
     assert result.usage.input_tokens == 1000
     assert result.usage.output_tokens == 100
-    assert result.usage.cost_usd == Decimal("0.000125")
+    assert result.usage.cost_usd == Decimal("0.000132")
     assert result.usage.credits == 0
 
 
@@ -136,12 +137,14 @@ def assert_strict(schema):
 @pytest.mark.parametrize(
     ("model", "cost"),
     [
+        ("gpt-4.1-nano", "0.000125"),
         ("gpt-4.1-nano-2025-04-14", "0.000125"),
         ("gpt-4o-mini", "0.000195"),
         ("gpt-4o-mini-2024-07-18", "0.000195"),
         ("gpt-5-mini", "0.000405"),
         ("gpt-5-mini-2025-08-07", "0.000405"),
         ("gpt-5.6-terra", "0.00284"),
+        ("gpt-6-luna", "0.000132"),
         ("unknown-model", "0"),
     ],
 )
@@ -152,7 +155,21 @@ def test_model_specific_cost(model, cost):
     assert result.usage.cost_usd == Decimal(cost)
 
 
+@pytest.mark.parametrize(("written", "cost"), [
+    (400, "0.000142"),
+    (1200, "0.000152"),  # Never count the 200 cached reads as writes.
+    (-1, "0.000132"),
+])
+def test_luna_bills_default_cache_writes_once(written, cost):
+    body = response_body()
+    body["usage"]["input_tokens_details"]["cache_write_tokens"] = written
+    with client_for(lambda _: httpx2.Response(200, json=body)) as client:
+        result = generate(OpenAIAnalyzeProvider(Settings(OPENAI_MODEL="gpt-6-luna"), client))
+    assert result.usage.cost_usd == Decimal(cost)
+
+
 @pytest.mark.parametrize(("model", "effort", "token_limit", "cost"), [
+    ("gpt-6-luna", "low", 4096, "0.000632"),
     ("gpt-5-mini", "low", 4096, "0.002405"),
     ("gpt-5-mini-2025-08-07", "low", 4096, "0.002405"),
     ("gpt-5.6-terra", "medium", 6144, "0.01484"),
@@ -188,7 +205,8 @@ def test_known_reasoning_models_omit_temperature_and_bill_total_output(
 
 @pytest.mark.parametrize("model", [
     "gpt-4.1-nano-2025-04-14", "gpt-4o-mini", "gpt-4o-mini-2024-07-18",
-    "gpt-5-mini-experimental", "gpt-5.6-terra-experimental",
+    "gpt-4.1-nano", "gpt-5-mini-experimental", "gpt-5.6-terra-experimental",
+    "gpt-6-luna-experimental",
 ])
 def test_reasoning_branch_does_not_change_other_or_unrecognized_models(model):
     requests = []
@@ -205,6 +223,7 @@ def test_reasoning_branch_does_not_change_other_or_unrecognized_models(model):
 
 
 @pytest.mark.parametrize(("model", "token_limit", "cost"), [
+    ("gpt-6-luna", 4096, "0.002130"),
     ("gpt-5-mini", 4096, "0.008397"),
     ("gpt-5.6-terra", 6144, "0.075368"),
 ])
@@ -310,6 +329,7 @@ def test_unusable_output_is_not_accepted_and_keeps_usage(body):
         (429, "insufficient_quota", False, 1),
         (401, "invalid_api_key", False, 1),
         (400, "invalid_json_schema", False, 1),
+        (404, "model_not_found", False, 1),
         (503, "server_error", True, 2),
     ],
 )
@@ -334,9 +354,9 @@ def test_errors_are_sanitized_and_retries_are_bounded(status, code, retryable, c
     assert error.value.details["rateLimited"] is (status == 429)
     assert error.value.details["retryable"] is retryable
     assert error.value.details["retryAfterSeconds"] == 3.5
-    if code == "invalid_json_schema":
-        assert error.value.details["providerStatus"] == "invalid_json_schema"
-        assert "providerStatus=invalid_json_schema" in caplog.text
+    if code in {"invalid_json_schema", "model_not_found"}:
+        assert error.value.details["providerStatus"] == code
+        assert f"providerStatus={code}" in caplog.text
     assert "private-upstream-text" not in str(error.value.details) + caplog.text
 
 

@@ -1298,6 +1298,7 @@ def test_exhausted_compatibility_batch_budget_prevents_next_article_call() -> No
     ("gpt-4o-mini", 1792), ("gpt-4o-mini-2024-07-18", 1792),
     ("gpt-5-mini", 4096), ("gpt-5-mini-2025-08-07", 4096),
     ("gpt-5.6-terra", 6144),
+    ("gpt-6-luna", 4096),
 ])
 @pytest.mark.parametrize("plan", ["FREE", "PAID"])
 def test_relevance_model_and_prices_are_isolated_to_free_task(
@@ -1345,6 +1346,7 @@ def test_relevance_model_and_prices_are_isolated_to_free_task(
 @pytest.mark.parametrize(("model", "token_limit", "cost"), [
     ("gpt-5-mini", 4096, Decimal("0.008397")),
     ("gpt-5.6-terra", 6144, Decimal("0.075368")),
+    ("gpt-6-luna", 4096, Decimal("0.002130")),
 ])
 def test_empty_reasoning_limit_never_becomes_a_decision_and_keeps_total_usage(
     repair, model, token_limit, cost,

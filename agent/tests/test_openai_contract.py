@@ -134,7 +134,7 @@ def test_explore_uses_an_object_root_and_returns_the_original_public_proposal(pr
     assert response.proposal.model_dump(by_alias=True) == proposal
     assert len(requests) == 1
     assert response.meta.input_tokens == 1000
-    assert response.meta.cost_usd == 0.000125
+    assert response.meta.cost_usd == 0.000132
     assert response.meta.prompt_version == "explore.ko.v2"
 
 
@@ -214,7 +214,7 @@ def test_repair_after_wire_conversion_accumulates_usage():
     assert len(calls) == 2
     assert response.meta.input_tokens == 2000
     assert response.meta.output_tokens == 200
-    assert Decimal(str(response.meta.cost_usd)) == Decimal("0.00025")
+    assert Decimal(str(response.meta.cost_usd)) == Decimal("0.000264")
 
 
 def test_wrapping_keeps_refs_and_does_not_mutate_schema_or_hide_extra_fields():

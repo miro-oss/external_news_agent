@@ -154,4 +154,4 @@ def test_service_preserves_conflict_and_usage_without_a_repair_call():
     assert response.cross_source.conflicts[0].article_ids == [11, 10]
     assert response.meta.prompt_version == ANALYZE_WIRE_VERSION
     assert response.meta.input_tokens == 1000
-    assert response.meta.cost_usd == 0.000125
+    assert response.meta.cost_usd == 0.000132

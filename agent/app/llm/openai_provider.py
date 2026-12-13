@@ -24,7 +24,9 @@ logger = logging.getLogger(__name__)
 # https://developers.openai.com/api/docs/models/gpt-4o-mini
 # https://developers.openai.com/api/docs/models/gpt-5-mini (checked 2026-09-22)
 # https://developers.openai.com/api/docs/models/gpt-5.6-terra (checked 2026-09-22)
+# https://developers.openai.com/api/docs/models/gpt-6-luna (checked 2026-12-14)
 _MODEL_PRICES = {
+    "gpt-6-luna": (Decimal("0.10"), Decimal("0.01"), Decimal("0.50")),
     "gpt-4.1-nano": (Decimal("0.10"), Decimal("0.025"), Decimal("0.40")),
     "gpt-4o-mini": (Decimal("0.15"), Decimal("0.075"), Decimal("0.60")),
     "gpt-5-mini": (Decimal("0.25"), Decimal("0.025"), Decimal("2.00")),
@@ -35,6 +37,11 @@ _MODEL_ALIASES = {
     "gpt-4o-mini-2024-07-18": "gpt-4o-mini",
     "gpt-5-mini-2025-08-07": "gpt-5-mini",
 }
+_REASONING_EFFORT = {
+    "gpt-5-mini": "low",
+    "gpt-5.6-terra": "medium",
+    "gpt-6-luna": "low",
+}
 _ERROR_CODES = {
     "insufficient_quota",
     "credit_balance_exhausted",
@@ -42,6 +49,7 @@ _ERROR_CODES = {
     "invalid_api_key",
     "invalid_json_schema",
     "invalid_request_error",
+    "model_not_found",
 }
 _QUOTA_ERROR_CODES = ("insufficient_quota", "credit_balance_exhausted")
 
@@ -153,9 +161,7 @@ class OpenAIAnalyzeProvider:
         name = re.sub(r"[^a-zA-Z0-9_-]", "_", str(response_schema.get("title") or "output"))
         # Use model-specific reasoning only for explicitly supported models;
         # preserve the sampling contract for every other configured model.
-        effort = {"gpt-5-mini": "low", "gpt-5.6-terra": "medium"}.get(
-            _MODEL_ALIASES.get(self._model, self._model)
-        )
+        effort = _REASONING_EFFORT.get(_MODEL_ALIASES.get(self._model, self._model))
         options = {"reasoning": {"effort": effort}} if effort is not None else {"temperature": 0}
         for attempt in range(self._retry_attempts + 1):
             try:
@@ -189,21 +195,23 @@ class OpenAIAnalyzeProvider:
     def _usage(self, usage: Any) -> ProviderUsage:
         input_tokens = max(0, safe_int(getattr(usage, "input_tokens", 0), 0) or 0)
         output_tokens = max(0, safe_int(getattr(usage, "output_tokens", 0), 0) or 0)
+        details = getattr(usage, "input_tokens_details", None)
         cached_tokens = min(
-            input_tokens,
-            max(
-                0,
-                safe_int(
-                    getattr(getattr(usage, "input_tokens_details", None), "cached_tokens", 0), 0
-                )
-                or 0,
-            ),
+            input_tokens, max(0, safe_int(getattr(details, "cached_tokens", 0)) or 0)
         )
         cost = Decimal("0")
         if self._prices is not None:
             input_price, cached_price, output_price = self._prices
+            uncached = input_tokens - cached_tokens
+            writes = 0
+            if self._model == "gpt-6-luna":
+                # Writes are included in input_tokens. We use the default 30-minute cache.
+                writes = min(
+                    uncached, max(0, safe_int(getattr(details, "cache_write_tokens", 0)) or 0)
+                )
             cost = (
-                (input_tokens - cached_tokens) * input_price
+                (uncached - writes) * input_price
+                + writes * input_price * Decimal("1.25")
                 + cached_tokens * cached_price
                 + output_tokens * output_price
             ) / Decimal("1000000")

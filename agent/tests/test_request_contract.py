@@ -303,7 +303,7 @@ def test_services_send_request_bounds_to_responses_and_preserve_usage(task):
             response = ArticleSelfCritiqueService(settings, provider).critique(request)
     assert len(sent) == 1
     assert response.meta.input_tokens == 1000
-    assert response.meta.cost_usd == 0.000125
+    assert response.meta.cost_usd == 0.000132
     assert (
         response.meta.prompt_version
         == {

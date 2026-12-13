@@ -59,7 +59,7 @@ class TopicRelevanceService:
             max_output_tokens = 1792
             if model == "gpt-5.6-terra":
                 max_output_tokens = 6144
-            elif model in {"gpt-5-mini", "gpt-5-mini-2025-08-07"}:
+            elif model in {"gpt-5-mini", "gpt-5-mini-2025-08-07", "gpt-6-luna"}:
                 max_output_tokens = 4096
             settings = settings.model_copy(update={
                 "openai_model": model,

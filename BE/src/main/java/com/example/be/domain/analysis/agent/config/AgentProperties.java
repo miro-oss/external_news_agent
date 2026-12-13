@@ -33,8 +33,8 @@ public class AgentProperties implements InitializingBean {
     private String freeAnalysisPromptVersion =
             "analyze.ko.v12+perspective.ko.v1+sensitivity.ko.v2";
     private String insightPromptVersion = "insight.ko.v2+perspective.ko.v1";
-    private String freeModel = "";
-    private String relevanceFreeModel = "gpt-4.1-nano";
+    private String freeModel = "gpt-6-luna";
+    private String relevanceFreeModel = "gpt-6-luna";
     private String paidModel = "";
     private final Quota quota = new Quota();
     private final InsightHistory insightHistory = new InsightHistory();

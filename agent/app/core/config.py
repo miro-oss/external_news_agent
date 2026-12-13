@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -77,7 +79,7 @@ class Settings(BaseSettings):
         validation_alias="AGENT_REPORT_INSIGHT_SOURCE_CACHE_DIR",
     )
     report_insight_source_extraction_model: str = Field(
-        default="gpt-5-mini",
+        default=DEFAULT_OPENAI_MODEL,
         min_length=1,
         validation_alias="AGENT_REPORT_INSIGHT_SOURCE_EXTRACTION_MODEL",
     )
@@ -178,8 +180,9 @@ class Settings(BaseSettings):
         validation_alias="AGENT_EVIDENCE_MAX_TOTAL_CHARS",
     )
     openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
-    openai_model: str = Field(default="gpt-4.1-nano", validation_alias="OPENAI_MODEL")
+    openai_model: str = Field(default=DEFAULT_OPENAI_MODEL, validation_alias="OPENAI_MODEL")
     topic_relevance_openai_model: Literal[
+        "gpt-6-luna",
         "gpt-4.1-nano",
         "gpt-4.1-nano-2025-04-14",
         "gpt-4o-mini",
@@ -187,7 +190,7 @@ class Settings(BaseSettings):
         "gpt-5-mini",
         "gpt-5-mini-2025-08-07",
         "gpt-5.6-terra",
-    ] = Field(default="gpt-4.1-nano", validation_alias="TOPIC_RELEVANCE_OPENAI_MODEL")
+    ] = Field(default=DEFAULT_OPENAI_MODEL, validation_alias="TOPIC_RELEVANCE_OPENAI_MODEL")
     openai_input_cost_per_million: Decimal | None = Field(
         default=None, ge=0, validation_alias="OPENAI_INPUT_COST_PER_MILLION"
     )
